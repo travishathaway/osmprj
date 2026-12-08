@@ -1,5 +1,7 @@
 ---
 title: "Introducing osmprj"
+description: "Announcing the alpha release of osmprj, a package-manager-style CLI for managing OpenStreetMap data in PostgreSQL."
+image: /img/osmprj-social-card.png
 date: 2026-05-07
 authors: travishathaway
 tags: [design]

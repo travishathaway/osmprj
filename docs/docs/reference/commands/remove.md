@@ -1,6 +1,7 @@
 ---
 id: remove
 title: remove
+description: "Command reference for osmprj remove, which removes data sources from a project."
 sidebar_position: 5
 ---
 

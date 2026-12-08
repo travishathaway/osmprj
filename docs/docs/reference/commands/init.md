@@ -1,6 +1,7 @@
 ---
 id: init
 title: init
+description: "Command reference for osmprj init, which creates a new osmprj.toml project."
 sidebar_position: 1
 ---
 

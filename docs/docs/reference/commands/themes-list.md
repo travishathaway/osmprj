@@ -1,6 +1,7 @@
 ---
 id: themes-list
 title: themes list
+description: "Command reference for osmprj themes list, which lists the available osm2pgsql themes."
 sidebar_position: 6
 ---
 

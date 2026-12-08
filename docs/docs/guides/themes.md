@@ -1,6 +1,7 @@
 ---
 id: themes
 title: Themes
+description: "Learn about osmprj themes, the osm2pgsql flex Lua styles that control how OSM data is structured in PostgreSQL."
 sidebar_position: 4
 ---
 

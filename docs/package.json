@@ -16,22 +16,23 @@
   "dependencies": {
     "@docusaurus/core": "3.10.1",
     "@docusaurus/preset-classic": "3.10.1",
-    "@fontsource/jetbrains-mono": "^5.2.8",
-    "@fontsource/source-sans-3": "^5.2.9",
-    "@fontsource/space-mono": "^5.2.9",
-    "@mdx-js/react": "^3.0.0",
-    "asciinema-player": "^3.9.0",
-    "clsx": "^2.0.0",
-    "lucide-react": "^1.14.0",
-    "prism-react-renderer": "^2.3.0",
-    "react": "^18.0.0",
-    "react-dom": "^18.0.0"
+    "@docusaurus/theme-common": "3.10.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/source-sans-3": "^5.3.2",
+    "@fontsource/space-mono": "^5.3.1",
+    "@mdx-js/react": "^3.1.1",
+    "asciinema-player": "^3.19.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.88.0",
+    "prism-react-renderer": "^2.4.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@docusaurus/module-type-aliases": "3.10.1",
     "@docusaurus/tsconfig": "3.10.1",
     "@docusaurus/types": "3.10.1",
-    "typescript": "~5.6.2"
+    "typescript": "~5.6.3"
   },
   "browserslist": {
     "production": [

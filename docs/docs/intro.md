@@ -1,6 +1,7 @@
 ---
 id: intro
 title: Introduction
+description: "osmprj is a command-line tool that manages OpenStreetMap data imports into PostgreSQL using osm2pgsql and Geofabrik extracts."
 sidebar_position: 1
 ---
 

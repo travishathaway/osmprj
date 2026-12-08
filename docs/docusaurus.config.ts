@@ -88,7 +88,14 @@ const config: Config = {
   ],
 
   themeConfig: {
-    image: 'img/osmprj-logo-big.svg',
+    image: 'img/osmprj-social-card.png',
+    metadata: [
+      { name: 'description', content: 'osmprj is a friendly, modern CLI for importing and syncing OpenStreetMap data in PostgreSQL, built on osm2pgsql.' },
+      { name: 'keywords', content: 'osmprj, OpenStreetMap, OSM, PostgreSQL, PostGIS, osm2pgsql, Geofabrik, CLI' },
+      { name: 'twitter:card', content: 'summary_large_image' },
+      { name: 'twitter:image:alt', content: 'osmprj elephant logo' },
+      { property: 'og:image:alt', content: 'osmprj elephant logo' },
+    ],
     navbar: {
       title: 'osmprj',
       logo: {
