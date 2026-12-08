@@ -40,10 +40,10 @@ jobs:
         with:
           version: 11
 
-      - name: Set up Node 20
+      - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: pnpm
           cache-dependency-path: docs/pnpm-lock.yaml
 

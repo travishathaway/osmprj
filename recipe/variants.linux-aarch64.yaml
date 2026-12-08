@@ -3,9 +3,13 @@ c_stdlib_version:
 c_stdlib:
 - sysroot
 cdt_name:
-- cos7
+- conda
+c_compiler_version:
+- 15
 c_compiler:
 - gcc
+cxx_compiler_version:
+- 15
 cxx_compiler:
 - gxx
 target_platform:
