@@ -1,6 +1,7 @@
 ---
 id: managing-sources
 title: Managing Sources
+description: "Add and remove OpenStreetMap data sources in your osmprj.toml project, from Geofabrik regions or local PBF files."
 sidebar_position: 1
 ---
 

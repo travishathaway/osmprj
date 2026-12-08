@@ -1,6 +1,7 @@
 ---
 id: sync
 title: sync
+description: "Command reference for osmprj sync, which imports and updates OpenStreetMap data in PostgreSQL."
 sidebar_position: 4
 ---
 

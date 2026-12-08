@@ -1,6 +1,7 @@
 ---
 id: getting-started
 title: Getting Started
+description: "Install osmprj and import your first OpenStreetMap extract into PostgreSQL in a few commands."
 sidebar_position: 2
 ---
 

@@ -5,16 +5,22 @@ These are mostly used for making subshell calls and setting up and
 tearing down databases.
 """
 
+import gzip
+import hashlib
 import json
 import os
 import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlparse
 
+import osmium
+import osmium.io as osmium_io
 import psycopg
 import pytest
 from pg_helper.postgres import PgDataManager, Platform, PostgresManager
@@ -190,6 +196,40 @@ _BREMEN_REGION = "europe/germany/bremen-latest"
 _GEOFABRIK_BASE = "https://download.geofabrik.de"
 REGIONS = [_MONACO_REGION, _BREMEN_REGION]
 
+# Header keys copied when rewriting a PBF's replication metadata.
+_PBF_HEADER_KEYS = (
+    "generator",
+    "osmosis_replication_timestamp",
+    "osmosis_replication_sequence_number",
+    "osmosis_replication_base_url",
+    "source",
+    "writingprogram",
+    "pbf_dense_nodes",
+    "timestamp",
+    "copyright",
+    "description",
+)
+
+
+def _normalise_state(data: bytes) -> bytes:
+    """Return replication state data in the format pyosmium expects.
+
+    The ``geofabrik-mock-server`` 0.1.1 package ships some ``.state.txt`` files
+    gzip-compressed and writes the root ``state.txt`` with unescaped colons.
+    pyosmium requires plain text with escaped colons in the timestamp.
+    """
+    if data.startswith(b"\x1f\x8b"):
+        data = gzip.decompress(data)
+    lines = []
+    for line in data.decode("utf-8").splitlines():
+        if line.startswith("timestamp="):
+            value = line.partition("=")[2].replace("\\:", ":")
+            lines.append("timestamp=" + value.replace(":", "\\:"))
+        else:
+            lines.append(line)
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 # ─── TestOsmServer ────────────────────────────────────────────────────────────
 
 
@@ -232,8 +272,9 @@ class _OsmHandler(BaseHTTPRequestHandler):
         """Respond to HEAD with 200+Content-Length or 404."""
         file_path = self._resolve()
         if file_path.exists():
+            data = self._ts().read_file_bytes(file_path)
             self.send_response(200)
-            self.send_header("Content-Length", str(file_path.stat().st_size))
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
         else:
             self.send_response(404)
@@ -263,11 +304,10 @@ class _OsmHandler(BaseHTTPRequestHandler):
                     self.send_response(404)
                     self.end_headers()
                     return
-                real_size = file_path.stat().st_size
+                data = self._ts().read_file_bytes(file_path)
                 self.send_response(200)
-                self.send_header("Content-Length", str(real_size))
+                self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                data = file_path.read_bytes()
                 self.wfile.write(data[: inj.bytes_to_send])
                 self.wfile.flush()
                 # Force close so client sees a truncated body
@@ -276,7 +316,7 @@ class _OsmHandler(BaseHTTPRequestHandler):
 
         file_path = self._resolve()
         if file_path.exists():
-            data = file_path.read_bytes()
+            data = self._ts().read_file_bytes(file_path)
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
@@ -293,6 +333,7 @@ class TestOsmServer:
         self._fixture_dir = fixture_dir
         self._lock = threading.Lock()
         self._errors: dict = {}
+        self._pbf_cache: dict[Path, bytes] = {}
         self._server = _OsmHttpServer(("127.0.0.1", port), _OsmHandler, self)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -317,6 +358,88 @@ class TestOsmServer:
         """Return the server base URL as http://host:port."""
         host, port = self._server.server_address
         return f"http://{host}:{port}"
+
+    def _earliest_state(self, updates_dir: Path) -> tuple[int, str] | None:
+        """Return the first available sequence and its timestamp."""
+        states = []
+        for state_path in updates_dir.glob("[0-9][0-9][0-9]/[0-9][0-9][0-9]/*.state.txt"):
+            text = _normalise_state(state_path.read_bytes()).decode("utf-8")
+            values = dict(
+                line.split("=", 1)
+                for line in text.splitlines()
+                if line and not line.startswith("#")
+            )
+            try:
+                seq = int(values["sequenceNumber"])
+            except (KeyError, ValueError):
+                continue
+            timestamp = values.get("timestamp")
+            if timestamp is not None:
+                states.append((seq, timestamp.replace("\\:", ":")))
+        if not states:
+            return None
+        return min(states)
+
+    def _patched_pbf_bytes(self, pbf_path: Path) -> bytes:
+        """Return PBF bytes whose replication metadata points at this server.
+
+        Without this, ``osm2pgsql-replication init`` follows the replication URL
+        baked into the real Geofabrik PBF and contacts the live service. Rewriting
+        the header also aligns the starting sequence with the mock diffs, which
+        begin after the original PBF snapshot.
+        """
+        with self._lock:
+            cached = self._pbf_cache.get(pbf_path)
+            if cached is not None:
+                return cached
+
+        original = osmium.FileProcessor(str(pbf_path)).header
+        remote_updates = original.get("osmosis_replication_base_url")
+        updates_rel = urlparse(remote_updates).path.strip("/") if remote_updates else ""
+        updates_dir = self._fixture_dir / updates_rel
+        state = self._earliest_state(updates_dir) if updates_dir.is_dir() else None
+
+        if not updates_rel or state is None:
+            data = pbf_path.read_bytes()
+        else:
+            seq, timestamp = state
+            header = osmium_io.Header()
+            for key in _PBF_HEADER_KEYS:
+                value = original.get(key)
+                if value:
+                    header.set(key, value)
+            header.set("osmosis_replication_base_url", f"{self.base_url}/{updates_rel}")
+            header.set("osmosis_replication_sequence_number", str(seq))
+            header.set("osmosis_replication_timestamp", timestamp)
+
+            with tempfile.NamedTemporaryFile(suffix=".osm.pbf", delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+            try:
+                writer = osmium.SimpleWriter(str(tmp_path), header=header, overwrite=True)
+                osmium.apply(str(pbf_path), writer)
+                writer.close()
+                data = tmp_path.read_bytes()
+            finally:
+                tmp_path.unlink(missing_ok=True)
+
+        with self._lock:
+            self._pbf_cache[pbf_path] = data
+        return data
+
+    def read_file_bytes(self, path: Path) -> bytes:
+        """Return file contents with mock-server packaging quirks corrected."""
+        if path.name.endswith("state.txt"):
+            return _normalise_state(path.read_bytes())
+        if path.suffix == ".pbf":
+            return self._patched_pbf_bytes(path)
+        if path.name.endswith(".pbf.md5"):
+            pbf_path = path.with_name(path.name[: -len(".md5")])
+            if pbf_path.exists():
+                digest = hashlib.md5(
+                    self._patched_pbf_bytes(pbf_path), usedforsecurity=False
+                ).hexdigest()
+                return f"{digest}  {pbf_path.name}\n".encode()
+        return path.read_bytes()
 
     def start(self) -> None:
         """Start the server thread."""

@@ -1,6 +1,7 @@
 ---
 id: status
 title: status
+description: "Command reference for osmprj status, which shows the state of your project's data sources."
 sidebar_position: 3
 ---
 

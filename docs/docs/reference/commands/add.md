@@ -1,6 +1,7 @@
 ---
 id: add
 title: add
+description: "Command reference for osmprj add, which adds Geofabrik or local PBF data sources to a project."
 sidebar_position: 2
 ---
 

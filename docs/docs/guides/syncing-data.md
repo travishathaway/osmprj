@@ -1,6 +1,7 @@
 ---
 id: syncing-data
 title: Syncing Data
+description: "Run osmprj sync to perform a full OpenStreetMap import and apply incremental updates afterwards."
 sidebar_position: 3
 ---
 

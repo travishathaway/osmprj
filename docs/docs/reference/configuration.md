@@ -1,6 +1,7 @@
 ---
 id: configuration
 title: Configuration Reference
+description: "Reference for every field in the osmprj.toml project configuration file."
 sidebar_position: 2
 ---
 

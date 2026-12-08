@@ -17,8 +17,13 @@ use tokio::fs as tfs;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::Semaphore;
 
+/// Error from a per-source task: source name plus the underlying error.
+///
+/// Boxed to keep the task `Result` small enough for `clippy::result_large_err`.
+type SourceTaskError = Box<(String, OsmprjError)>;
+
 /// Return type for an import task: source name plus an optional post-process warning.
-type ImportResult = Result<(String, Option<OsmprjError>), (String, OsmprjError)>;
+type ImportResult = Result<(String, Option<OsmprjError>), SourceTaskError>;
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -155,7 +160,7 @@ async fn download_source(
     dest: PathBuf,
     bar: ProgressBar,
     bar_style: indicatif::ProgressStyle,
-) -> Result<DownloadResult, (String, OsmprjError)> {
+) -> Result<DownloadResult, SourceTaskError> {
     // Acquire the download semaphore permit; held until MD5 verification completes.
     // While waiting the bar shows "Pending <name>" in the dim pending style.
     let _permit = dl_sem.acquire().await.expect("semaphore closed");
@@ -167,7 +172,7 @@ async fn download_source(
         output::progress_bar_msg_width(),
     ));
 
-    let err = |e| (source_name.clone(), e);
+    let err = |e| Box::new((source_name.clone(), e));
 
     download_pbf(&client, &url, &dest, &bar)
         .await
@@ -177,14 +182,14 @@ async fn download_source(
     let local_md5 = file_md5(&dest).await.map_err(err)?;
 
     if remote_md5 != local_md5 {
-        return Err((
+        return Err(Box::new((
             source_name.clone(),
             OsmprjError::Md5Mismatch {
                 name: source_name,
                 expected: remote_md5,
                 actual: local_md5,
             },
-        ));
+        )));
     }
 
     // Disappear the download bar — the import spinner replaces it immediately.
@@ -439,7 +444,7 @@ async fn import_source(
     args: ImportSourceArgs,
 ) -> ImportResult {
     let name = &args.source_name;
-    let err = |e| (name.clone(), e);
+    let err = |e| Box::new((name.clone(), e));
 
     let spinner_style = output::spinner_style();
     let pending_style = output::pending_style();
@@ -859,7 +864,7 @@ pub async fn run(
         config.project.effective_max_concurrent_imports(),
     ));
 
-    let mut dl_set: tokio::task::JoinSet<Result<DownloadResult, (String, OsmprjError)>> =
+    let mut dl_set: tokio::task::JoinSet<Result<DownloadResult, SourceTaskError>> =
         tokio::task::JoinSet::new();
     let mut imp_set: tokio::task::JoinSet<ImportResult> = tokio::task::JoinSet::new();
 
@@ -1027,7 +1032,7 @@ pub async fn run(
                             },
                         ));
                     }
-                    Err((name, e)) => dl_errors.push((name, e)),
+                    Err(e) => dl_errors.push(*e),
                 }
             }
 
@@ -1038,7 +1043,7 @@ pub async fn run(
                         imported.push(name.clone());
                         pp_warnings.push((name, w));
                     }
-                    Err((name, e)) => imp_errors.push((name, e)),
+                    Err(e) => imp_errors.push(*e),
                 }
             }
         }

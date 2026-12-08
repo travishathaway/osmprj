@@ -1,6 +1,7 @@
 ---
 id: storing-credentials
 title: Storing Credentials Securely
+description: "Securely provide your PostgreSQL connection URL to osmprj using .pgpass, environment variables and more."
 sidebar_position: 2
 ---
 
