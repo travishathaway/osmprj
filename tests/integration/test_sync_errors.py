@@ -11,6 +11,7 @@ Run with:
 
 from typing import NamedTuple
 
+import psycopg
 import pytest
 
 pytestmark = [pytest.mark.slow, pytest.mark.timeout(120)]
@@ -182,8 +183,6 @@ def test_sync_without_postgis_gives_actionable_error(
     run_cmd_with_server, tmp_path, pg_e2e, reset_server_errors
 ):
     """A database without PostGIS fails the pre-flight check before anything is downloaded."""
-    import psycopg
-
     dbname = "no_postgis_db"
     with psycopg.connect(pg_e2e, autocommit=True) as conn:
         conn.execute(f"DROP DATABASE IF EXISTS {dbname}")
@@ -218,7 +217,8 @@ def test_sync_force_reimports_after_failed_import(
     run_cmd_with_server, tmp_path, pg_e2e, reset_server_errors
 ):
     """A source left in the lock file without an import is skipped by plain sync,
-    and re-imported by `sync --force` (reusing the downloaded PBF)."""
+    and re-imported by `sync --force` (reusing the downloaded PBF).
+    """
     _init_error_project(run_cmd_with_server, tmp_path, [Source(name="monaco")], pg_e2e)
     first = run_cmd_with_server("sync", cwd=tmp_path, check=False)
     assert first.returncode == 0, first.stderr
