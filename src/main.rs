@@ -80,6 +80,9 @@ enum Commands {
         /// Re-run post-processing SQL only; skip download and import
         #[arg(long)]
         postprocess_only: bool,
+        /// Force a re-import of the selected sources, even if already imported
+        #[arg(short = 'f', long, conflicts_with = "postprocess_only")]
+        force: bool,
     },
     /// Remove a data source from osmprj.toml
     Remove {
@@ -175,9 +178,10 @@ async fn main() -> miette::Result<()> {
         Commands::Sync {
             sources,
             postprocess_only,
+            force,
         } => {
             let config = ProjectConfig::load()?.ok_or(error::OsmprjError::ProjectNotFound)?;
-            commands::sync::run(sources, verbose, postprocess_only, &config).await
+            commands::sync::run(sources, verbose, postprocess_only, force, &config).await
         }
         Commands::Remove {
             sources,

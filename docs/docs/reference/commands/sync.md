@@ -8,7 +8,7 @@ sidebar_position: 4
 # `osmprj sync`
 
 ```
-osmprj sync [SOURCE...] [-v]
+osmprj sync [SOURCE...] [-f | --force] [--postprocess-only] [-v]
 ```
 
 Downloads and imports all registered sources, or only the named subset. On first run it performs a full import; on subsequent runs it applies incremental updates via `osm2pgsql-replication`.
@@ -16,7 +16,16 @@ Downloads and imports all registered sources, or only the named subset. On first
 ## Options
 
 - **`SOURCE...`** — One or more source names to sync. Defaults to all sources if omitted.
+- **`-f` / `--force`** — Re-import the selected sources even if they were already imported. Reuses the already-downloaded PBF when present. Cannot be combined with `--postprocess-only`.
 - **`-v` / `--verbose`** — Stream `osm2pgsql` log output to the terminal in addition to writing it to the log file.
+
+## Pre-flight checks
+
+Before downloading or importing anything, `sync` connects to the database and verifies that it is ready. Every problem found is reported together with how to fix it:
+
+- The database is reachable.
+- The PostGIS extension is enabled (`CREATE EXTENSION postgis;`).
+- The user may create schemas in the database.
 
 ## How it works
 

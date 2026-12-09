@@ -474,6 +474,14 @@ async fn import_source(
     run_subprocess(&args.argv, &env_vars, &log_path, args.verbose, &spinner)
         .await
         .map_err(|e| {
+            // Report the source name rather than the binary name.
+            let e = match e {
+                OsmprjError::ImportFailed { code, .. } => OsmprjError::ImportFailed {
+                    name: name.clone(),
+                    code,
+                },
+                other => other,
+            };
             spinner.finish_with_message(format!("{} {name} failed", output::icon_error()));
             err(e)
         })?;
@@ -622,6 +630,7 @@ pub async fn run(
     requested_sources: Vec<String>,
     verbose: bool,
     postprocess_only: bool,
+    force: bool,
     config: &ProjectConfig,
 ) -> Result<(), OsmprjError> {
     // Validate source filter
@@ -748,29 +757,30 @@ pub async fn run(
     let mut update_sources: Vec<&String> = Vec::new();
     let mut fresh_sources: Vec<&String> = Vec::new();
 
-    if !db_url.is_empty() {
-        match db::connect(db_url).await {
-            Ok(mut client) => {
-                for (name, source) in &sources_to_sync {
-                    let schema = source.effective_schema(name);
-                    match db::source_is_updatable(&mut client, &schema).await {
-                        Ok(true) => update_sources.push(name),
-                        _ => fresh_sources.push(name),
-                    }
-                }
-            }
-            Err(_) => {
-                // Can't reach DB yet — treat all as fresh (import will fail naturally if DB is down)
-                for (name, _) in &sources_to_sync {
-                    fresh_sources.push(name);
-                }
-            }
-        }
-    } else {
-        for (name, _) in &sources_to_sync {
+    // Connect up front: fail early with a clear error if the DB is unreachable or
+    // not ready (e.g. PostGIS missing) instead of failing inside osm2pgsql.
+    let mut client = db::connect(db_url).await?;
+    let (database, issues) = db::health_check(&mut client).await?;
+    if !issues.is_empty() {
+        return Err(OsmprjError::DatabaseNotReady {
+            database,
+            issues: db::format_issues(&issues),
+        });
+    }
+
+    for (name, source) in &sources_to_sync {
+        if force {
+            println!("  ↻ {name}: forcing re-import");
             fresh_sources.push(name);
+            continue;
+        }
+        let schema = source.effective_schema(name);
+        match db::source_is_updatable(&mut client, &schema).await {
+            Ok(true) => update_sources.push(name),
+            _ => fresh_sources.push(name),
         }
     }
+    drop(client);
 
     // ── Shared resources (used by both download and import phases) ────────────
     let http =
@@ -807,7 +817,11 @@ pub async fn run(
             if source.path.is_some() {
                 continue;
             }
-            if lock.sources.contains_key(name.as_str()) {
+            // --force: reuse an already-downloaded PBF instead of re-downloading.
+            if force && data_dir.join(pbf_filename(name)).is_file() {
+                continue;
+            }
+            if lock.sources.contains_key(name.as_str()) && !force {
                 println!(
                     "  {} {} already downloaded, skipping",
                     output::icon_skip(),
@@ -907,10 +921,14 @@ pub async fn run(
     // imp_sem and scheduled alongside download-spawned imports.
     for name in &fresh_sources {
         let source = &config.sources[*name];
-        let Some(ref path_str) = source.path else {
+        let pbf_path = if let Some(ref path_str) = source.path {
+            PathBuf::from(path_str)
+        } else if force && data_dir.join(pbf_filename(name)).is_file() {
+            // Forced re-import of a previously downloaded PBF.
+            data_dir.join(pbf_filename(name))
+        } else {
             continue;
         };
-        let pbf_path = PathBuf::from(path_str);
 
         let effective_schema = source.effective_schema(name);
         let srid = source.effective_srid();
@@ -1071,6 +1089,10 @@ pub async fn run(
         }
         for (name, e) in &imp_errors {
             eprintln!("  {} {name}: {e}", output::icon_error());
+        }
+        if !imp_errors.is_empty() {
+            eprintln!("  Logs: {}", log_dir.display());
+            eprintln!("  After fixing the problem, re-run with `osmprj sync --force` to retry the import.");
         }
 
         let downloads_str = if dl_errors.len() == 1 {

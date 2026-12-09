@@ -44,7 +44,7 @@ osmprj --version
 
 ## Prerequisites
 
-osmprj requires a running [PostgreSQL](https://postgresql.org) instance with the [PostGIS](https://postgis.net/) extension installed.
+osmprj requires a running [PostgreSQL](https://postgresql.org) instance with the [PostGIS](https://postgis.net/) extension installed and enabled in your database (`CREATE EXTENSION postgis;`).
 
 ## Quick Start
 

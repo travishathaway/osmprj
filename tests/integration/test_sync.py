@@ -100,3 +100,16 @@ def test_lock_file_is_valid_toml_when_present(run, tmp_path):
     assert "sources" in data
     assert "myregion" in data["sources"]
     assert data["sources"]["myregion"]["md5"] == "d41d8cd98f00b204e9800998ecf8427e"
+
+
+def test_sync_force_flag_accepted(run, project):
+    """--force should parse (sync may still fail for other reasons)."""
+    result = run("sync", "--force", cwd=project)
+    assert "unexpected argument" not in result.stderr.lower()
+
+
+def test_sync_force_conflicts_with_postprocess_only(run, project):
+    """--force and --postprocess-only are mutually exclusive."""
+    result = run("sync", "--force", "--postprocess-only", cwd=project)
+    assert result.returncode != 0
+    assert "cannot be used with" in result.stderr.lower()
