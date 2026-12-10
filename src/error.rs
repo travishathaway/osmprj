@@ -95,6 +95,17 @@ pub enum OsmprjError {
     )]
     DatabaseConnectFailed { message: String, url: String },
 
+    #[error("Database '{database}' is not ready for import:\n\n{issues}\n")]
+    #[diagnostic(
+        code(osmprj::db_not_ready),
+        help("Fix the problems above, then run `osmprj sync` again")
+    )]
+    DatabaseNotReady {
+        database: String,
+        /// Pre-formatted list of issues (see `db::format_issues`).
+        issues: String,
+    },
+
     #[error("Database query failed: {message}")]
     #[diagnostic(code(osmprj::db_query_failed))]
     DatabaseQueryFailed { message: String },

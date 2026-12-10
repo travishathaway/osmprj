@@ -16,7 +16,7 @@ Marked ``slow`` and ``integration``. Requirements:
 - Release binary at ``target/release/osmprj``
 - ``osm2pgsql`` and ``osm2pgsql-replication`` on PATH
 - ``pg-helper`` available on PATH (provided by the pixi dev environment)
-- Network access to download the Monaco PBF from Geofabrik
+- geofabrik-mock-server (serves the Monaco PBF locally; no external network needed)
 
 Run with:
     pixi run --environment dev pytest tests/integration/test_themes_e2e.py -m slow -v
@@ -31,6 +31,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from _platform import platform_cache_env
 
 # Absolute path to the project's themes/ directory.
 THEMES_DIR = Path(__file__).parents[2] / "themes"
@@ -57,7 +58,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.integration, pytest.mark.timeout(300
 
 
 @pytest.fixture(scope="session", params=THEME_SOURCES)
-def theme_state(request, binary, pg_e2e, tmp_path_factory):
+def theme_state(request, binary, pg_e2e, tmp_path_factory, geofabrik_cache_with_server):
     """Session fixture — one isolated osmprj project per parametrized theme.
 
     Runs the full lifecycle: init → add (with explicit schema and SRID) → sync,
@@ -68,7 +69,10 @@ def theme_state(request, binary, pg_e2e, tmp_path_factory):
 
     # Ensure the project's themes/ directory is on the search path regardless
     # of how the test runner was invoked.
-    env = {**os.environ, "OSMPRJ_THEME_PATH": str(THEMES_DIR)}
+    # Point the binary at the local mock Geofabrik index/download server so the
+    # test needs no external network access.
+    cache_key, cache_val = platform_cache_env(geofabrik_cache_with_server)
+    env = {**os.environ, "OSMPRJ_THEME_PATH": str(THEMES_DIR), cache_key: cache_val}
 
     def _run(*args, cwd, check=True):
         result = subprocess.run(
